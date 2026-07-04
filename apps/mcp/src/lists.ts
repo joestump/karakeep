@@ -1,22 +1,15 @@
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
-import type { KarakeepAPISchemas } from "@karakeep/sdk";
 import { zEditBookmarkListSchema } from "@karakeep/shared/types/lists";
 
 import { karakeepClient, mcpServer } from "./shared";
-import { formatBookmarkPage, pickDefined, toMcpToolError } from "./utils";
-
-function formatList(list: KarakeepAPISchemas["List"]): string {
-  return `List ID: ${list.id}
-Name: ${list.name}
-Icon: ${list.icon}
-Type: ${list.type}
-Description: ${list.description ?? ""}
-Parent ID: ${list.parentId ?? ""}
-Query: ${list.query ?? ""}
-Public: ${list.public}`;
-}
+import {
+  formatBookmarkPage,
+  formatList,
+  pickDefined,
+  toMcpToolError,
+} from "./utils";
 
 mcpServer.tool(
   "get-lists",
