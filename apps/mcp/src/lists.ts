@@ -5,7 +5,7 @@ import type { KarakeepAPISchemas } from "@karakeep/sdk";
 import { zEditBookmarkListSchema } from "@karakeep/shared/types/lists";
 
 import { karakeepClient, mcpServer } from "./shared";
-import { pickDefined, toMcpToolError } from "./utils";
+import { formatBookmarkPage, pickDefined, toMcpToolError } from "./utils";
 
 function formatList(list: KarakeepAPISchemas["List"]): string {
   return `List ID: ${list.id}
@@ -69,6 +69,73 @@ mcpServer.tool(
   `Retrieve a single list by its id.`,
   getListInputSchema,
   getListHandler,
+);
+
+export const getListBookmarksInputSchema = {
+  listId: z
+    .string()
+    .min(1)
+    .describe(`The id of the list whose bookmarks to retrieve.`),
+  sortOrder: z
+    .enum(["asc", "desc"])
+    .optional()
+    .describe(
+      `Sort order by creation date. Defaults to 'desc' (newest first).`,
+    ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(`The maximum number of bookmarks to return in a single page.`),
+  nextCursor: z
+    .string()
+    .optional()
+    .describe(
+      `Cursor for pagination, returned from a previous call to this tool.`,
+    ),
+};
+
+export async function getListBookmarksHandler({
+  listId,
+  sortOrder,
+  limit,
+  nextCursor,
+}: {
+  listId: string;
+  sortOrder?: "asc" | "desc";
+  limit?: number;
+  nextCursor?: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.GET("/lists/{listId}/bookmarks", {
+    params: {
+      path: { listId },
+      query: pickDefined({
+        sortOrder,
+        limit,
+        cursor: nextCursor,
+        includeContent: false,
+      }),
+    },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: formatBookmarkPage(res.data.bookmarks, res.data.nextCursor),
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "get-list-bookmarks",
+  `List the bookmarks contained in a list, by list id. get-list only returns the list's metadata; this returns its actual contents. Works for smart lists too (membership is computed from the list's query). Supports sort order and cursor pagination.`,
+  getListBookmarksInputSchema,
+  getListBookmarksHandler,
 );
 
 const sharedListEditShape = zEditBookmarkListSchema.omit({

@@ -19,7 +19,11 @@ vi.mock("./shared", () => ({
   turndownService: mockTurndown,
 }));
 
-import { deleteBookmarkHandler } from "./bookmarks";
+import {
+  checkBookmarkUrlHandler,
+  deleteBookmarkHandler,
+  listBookmarksHandler,
+} from "./bookmarks";
 
 const textOf = (result: CallToolResult): string => {
   const first = result.content[0];
@@ -74,6 +78,145 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+describe("list-bookmarks", () => {
+  it("passes filters and renames nextCursor to cursor, rendering a page", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarks: [sampleBookmark], nextCursor: "cur_2" },
+      error: undefined,
+    });
+
+    const result = await listBookmarksHandler({
+      archived: true,
+      favourited: false,
+      sortOrder: "asc",
+      limit: 5,
+      nextCursor: "cur_1",
+    });
+
+    expect(mockClient.GET).toHaveBeenCalledWith("/bookmarks", {
+      params: {
+        query: {
+          archived: true,
+          favourited: false,
+          sortOrder: "asc",
+          limit: 5,
+          cursor: "cur_1",
+          includeContent: false,
+        },
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Next cursor: 'cur_2'");
+  });
+
+  it("omits undefined filters and reports no more pages", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarks: [sampleBookmark], nextCursor: null },
+      error: undefined,
+    });
+
+    const result = await listBookmarksHandler({});
+
+    expect(mockClient.GET).toHaveBeenCalledWith("/bookmarks", {
+      params: { query: { includeContent: false } },
+    });
+    expect(textOf(result)).toContain("Next cursor: no more pages");
+  });
+
+  it("surfaces API errors", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "SERVER_ERROR", message: "boom" },
+    });
+
+    const result = await listBookmarksHandler({});
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("SERVER_ERROR");
+  });
+});
+
+describe("check-bookmark-url", () => {
+  it("returns the full bookmark when the URL is found", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarkId: "bookmark_1" },
+      error: undefined,
+    }).mockResolvedValueOnce({
+      data: sampleBookmark,
+      error: undefined,
+    });
+
+    const result = await checkBookmarkUrlHandler({
+      url: "https://example.com",
+    });
+
+    expect(mockClient.GET).toHaveBeenNthCalledWith(1, "/bookmarks/check-url", {
+      params: { query: { url: "https://example.com" } },
+    });
+    expect(mockClient.GET).toHaveBeenNthCalledWith(
+      2,
+      "/bookmarks/{bookmarkId}",
+      {
+        params: {
+          path: { bookmarkId: "bookmark_1" },
+          query: { includeContent: false },
+        },
+      },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("already bookmarked");
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Rust async book");
+  });
+
+  it("falls back to the id when the follow-up fetch fails", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarkId: "bookmark_1" },
+      error: undefined,
+    }).mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "gone" },
+    });
+
+    const result = await checkBookmarkUrlHandler({
+      url: "https://example.com",
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("Existing bookmark id: bookmark_1");
+  });
+
+  it("does not treat a null bookmarkId as an error", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarkId: null },
+      error: undefined,
+    });
+
+    const result = await checkBookmarkUrlHandler({
+      url: "https://example.com",
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("not bookmarked");
+  });
+
+  it("surfaces API errors", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "UNAUTHORIZED", message: "nope" },
+    });
+
+    const result = await checkBookmarkUrlHandler({
+      url: "https://example.com",
+    });
+
+    expect(result.isError).toBe(true);
+  });
 });
 
 describe("delete-bookmark", () => {

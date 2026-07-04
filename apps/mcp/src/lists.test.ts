@@ -17,7 +17,12 @@ vi.mock("./shared", () => ({
   mcpServer: { tool: mockTool },
 }));
 
-import { deleteListHandler, getListHandler, updateListHandler } from "./lists";
+import {
+  deleteListHandler,
+  getListBookmarksHandler,
+  getListHandler,
+  updateListHandler,
+} from "./lists";
 
 const textOf = (result: CallToolResult): string => {
   const first = result.content[0];
@@ -38,6 +43,41 @@ const sampleList = {
   public: false,
   hasCollaborators: false,
   userRole: "owner" as const,
+};
+
+const sampleBookmark = {
+  id: "bookmark_1",
+  createdAt: "2026-01-01T00:00:00Z",
+  modifiedAt: "2026-01-01T00:00:00Z",
+  title: "Rust async book",
+  archived: false,
+  favourited: false,
+  taggingStatus: "success" as const,
+  note: null,
+  summary: null,
+  tags: [],
+  content: {
+    type: "link" as const,
+    url: "https://example.com",
+    title: "Sample",
+    description: null,
+    author: null,
+    publisher: null,
+    datePublished: null,
+    dateModified: null,
+    imageUrl: null,
+    imageAssetId: null,
+    screenshotAssetId: null,
+    fullPageArchiveAssetId: null,
+    videoAssetId: null,
+    favicon: null,
+    htmlContent: null,
+    crawledAt: null,
+    crawlStatus: null,
+    crawlStatusCode: null,
+    contentAssetId: null,
+  },
+  assets: [],
 };
 
 beforeEach(() => {
@@ -79,6 +119,66 @@ describe("get-list", () => {
     });
 
     const result = await getListHandler({ listId: "missing" });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("NOT_FOUND");
+  });
+});
+
+describe("get-list-bookmarks", () => {
+  it("passes path + query and renders a page of bookmarks", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarks: [sampleBookmark], nextCursor: "cur_2" },
+      error: undefined,
+    });
+
+    const result = await getListBookmarksHandler({
+      listId: "list_123",
+      sortOrder: "asc",
+      limit: 10,
+      nextCursor: "cur_1",
+    });
+
+    expect(mockClient.GET).toHaveBeenCalledWith("/lists/{listId}/bookmarks", {
+      params: {
+        path: { listId: "list_123" },
+        query: {
+          sortOrder: "asc",
+          limit: 10,
+          cursor: "cur_1",
+          includeContent: false,
+        },
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Next cursor: 'cur_2'");
+  });
+
+  it("omits undefined query params", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarks: [], nextCursor: null },
+      error: undefined,
+    });
+
+    await getListBookmarksHandler({ listId: "list_123" });
+
+    expect(mockClient.GET).toHaveBeenCalledWith("/lists/{listId}/bookmarks", {
+      params: {
+        path: { listId: "list_123" },
+        query: { includeContent: false },
+      },
+    });
+  });
+
+  it("returns an MCP error when the list is not found", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "List not found" },
+    });
+
+    const result = await getListBookmarksHandler({ listId: "missing" });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("NOT_FOUND");
