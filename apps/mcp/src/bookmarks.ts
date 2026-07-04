@@ -106,13 +106,33 @@ export async function checkBookmarkUrlHandler({
     return toMcpToolError(res.error);
   }
   const { bookmarkId } = res.data;
+  if (!bookmarkId) {
+    return {
+      content: [{ type: "text", text: `URL is not bookmarked.` }],
+    };
+  }
+  // The check-url endpoint only returns the id; fetch the bookmark so the
+  // caller gets its title, tags, and type without a second round-trip.
+  const getRes = await karakeepClient.GET("/bookmarks/{bookmarkId}", {
+    params: { path: { bookmarkId }, query: { includeContent: false } },
+  });
+  if (!getRes.data) {
+    return {
+      content: [
+        {
+          type: "text",
+          text: `URL already bookmarked. Existing bookmark id: ${bookmarkId}`,
+        },
+      ],
+    };
+  }
   return {
     content: [
       {
         type: "text",
-        text: bookmarkId
-          ? `URL already bookmarked. Existing bookmark id: ${bookmarkId}`
-          : `URL is not bookmarked.`,
+        text: `URL already bookmarked.
+
+${compactBookmark(getRes.data)}`,
       },
     ],
   };
@@ -120,7 +140,7 @@ export async function checkBookmarkUrlHandler({
 
 mcpServer.tool(
   "check-bookmark-url",
-  `Check whether a URL is already bookmarked before saving it (dedup). Returns the existing bookmark id if found, or reports that the URL is not bookmarked. Use this before create-bookmark for link bookmarks.`,
+  `Check whether a URL is already bookmarked before saving it (dedup). If it is, returns the existing bookmark's details (id, title, tags, type); otherwise reports that the URL is not bookmarked. Use this before create-bookmark for link bookmarks.`,
   checkBookmarkUrlInputSchema,
   checkBookmarkUrlHandler,
 );

@@ -141,9 +141,12 @@ describe("list-bookmarks", () => {
 });
 
 describe("check-bookmark-url", () => {
-  it("reports the existing bookmark id when the URL is found", async () => {
+  it("returns the full bookmark when the URL is found", async () => {
     mockClient.GET.mockResolvedValueOnce({
       data: { bookmarkId: "bookmark_1" },
+      error: undefined,
+    }).mockResolvedValueOnce({
+      data: sampleBookmark,
       error: undefined,
     });
 
@@ -151,9 +154,39 @@ describe("check-bookmark-url", () => {
       url: "https://example.com",
     });
 
-    expect(mockClient.GET).toHaveBeenCalledWith("/bookmarks/check-url", {
+    expect(mockClient.GET).toHaveBeenNthCalledWith(1, "/bookmarks/check-url", {
       params: { query: { url: "https://example.com" } },
     });
+    expect(mockClient.GET).toHaveBeenNthCalledWith(
+      2,
+      "/bookmarks/{bookmarkId}",
+      {
+        params: {
+          path: { bookmarkId: "bookmark_1" },
+          query: { includeContent: false },
+        },
+      },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("already bookmarked");
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Rust async book");
+  });
+
+  it("falls back to the id when the follow-up fetch fails", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { bookmarkId: "bookmark_1" },
+      error: undefined,
+    }).mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "gone" },
+    });
+
+    const result = await checkBookmarkUrlHandler({
+      url: "https://example.com",
+    });
+
     expect(result.isError).toBeFalsy();
     expect(textOf(result)).toContain("Existing bookmark id: bookmark_1");
   });
