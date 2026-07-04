@@ -2,7 +2,128 @@ import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
 import { karakeepClient, mcpServer, turndownService } from "./shared";
-import { compactBookmark, toMcpToolError } from "./utils";
+import {
+  compactBookmark,
+  formatBookmarkPage,
+  pickDefined,
+  toMcpToolError,
+} from "./utils";
+
+export const listBookmarksInputSchema = {
+  archived: z
+    .boolean()
+    .optional()
+    .describe(
+      `Filter by archived status. Omit to include both archived and non-archived bookmarks.`,
+    ),
+  favourited: z
+    .boolean()
+    .optional()
+    .describe(
+      `Filter by favourited status. Omit to include both favourited and non-favourited bookmarks.`,
+    ),
+  sortOrder: z
+    .enum(["asc", "desc"])
+    .optional()
+    .describe(
+      `Sort order by creation date. Defaults to 'desc' (newest first).`,
+    ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(`The maximum number of bookmarks to return in a single page.`),
+  nextCursor: z
+    .string()
+    .optional()
+    .describe(
+      `Cursor for pagination, returned from a previous call to this tool.`,
+    ),
+};
+
+export async function listBookmarksHandler({
+  archived,
+  favourited,
+  sortOrder,
+  limit,
+  nextCursor,
+}: {
+  archived?: boolean;
+  favourited?: boolean;
+  sortOrder?: "asc" | "desc";
+  limit?: number;
+  nextCursor?: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.GET("/bookmarks", {
+    params: {
+      query: pickDefined({
+        archived,
+        favourited,
+        sortOrder,
+        limit,
+        cursor: nextCursor,
+        includeContent: false,
+      }),
+    },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: formatBookmarkPage(res.data.bookmarks, res.data.nextCursor),
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "list-bookmarks",
+  `List all bookmarks, newest first by default. Unlike search-bookmarks this needs no query — use it to browse or page through the whole collection. Supports filtering by archived/favourited status and cursor pagination. Pass the returned cursor back as nextCursor to fetch the next page.`,
+  listBookmarksInputSchema,
+  listBookmarksHandler,
+);
+
+export const checkBookmarkUrlInputSchema = {
+  url: z
+    .string()
+    .url()
+    .describe(`The URL to check against existing bookmarks.`),
+};
+
+export async function checkBookmarkUrlHandler({
+  url,
+}: {
+  url: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.GET("/bookmarks/check-url", {
+    params: { query: { url } },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  const { bookmarkId } = res.data;
+  return {
+    content: [
+      {
+        type: "text",
+        text: bookmarkId
+          ? `URL already bookmarked. Existing bookmark id: ${bookmarkId}`
+          : `URL is not bookmarked.`,
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "check-bookmark-url",
+  `Check whether a URL is already bookmarked before saving it (dedup). Returns the existing bookmark id if found, or reports that the URL is not bookmarked. Use this before create-bookmark for link bookmarks.`,
+  checkBookmarkUrlInputSchema,
+  checkBookmarkUrlHandler,
+);
 
 // Tools
 mcpServer.tool(
