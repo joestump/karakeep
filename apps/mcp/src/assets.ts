@@ -1,10 +1,14 @@
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
-import { apiKey, karakeepClient, mcpServer, serverAddr } from "./shared";
+import { karakeepClient, mcpServer } from "./shared";
 import { toMcpToolError } from "./utils";
 
-const assetsUrl = `${serverAddr}/api/v1/assets`;
+// Env-var references (not the resolved values) so nothing secret is ever
+// returned to the agent. The agent runs these in the same environment the
+// MCP server uses, where KARAKEEP_API_ADDR / KARAKEEP_API_KEY are set.
+const ASSETS_URL = `$KARAKEEP_API_ADDR/api/v1/assets`;
+const AUTH_HEADER = `-H "Authorization: Bearer $KARAKEEP_API_KEY"`;
 
 export const uploadAssetInputSchema = {
   filePath: z
@@ -22,14 +26,14 @@ export async function uploadAssetHandler({
 }): Promise<CallToolResult> {
   const target =
     filePath && filePath.length > 0 ? filePath : "/path/to/your/file";
-  const curl = `curl -X POST '${assetsUrl}' \\
-  -H 'Authorization: Bearer ${apiKey}' \\
+  const curl = `curl -X POST "${ASSETS_URL}" \\
+  ${AUTH_HEADER} \\
   -F 'file=@${target}'`;
   return {
     content: [
       {
         type: "text",
-        text: `Binary data can't be streamed through this tool, so upload the file out-of-band with the command below. The server derives the content type from the file itself.
+        text: `Binary data can't be streamed through this tool, so upload the file out-of-band with the command below. It reads KARAKEEP_API_ADDR / KARAKEEP_API_KEY from the environment; the server derives the content type from the file itself.
 
 ${curl}
 
@@ -83,16 +87,22 @@ export async function getAssetHandler({
   const contentLength = res.response.headers.get("content-length");
   const size = contentLength ? `${contentLength} bytes` : "unknown";
 
+  const curl = `curl "${ASSETS_URL}/${assetId}" \\
+  ${AUTH_HEADER} \\
+  -o /path/to/save/the/file`;
+
   return {
     content: [
       {
         type: "text",
         text: `Asset ${assetId}
-URL: ${assetsUrl}/${assetId}
+URL: ${ASSETS_URL}/${assetId}
 Content type: ${contentType}
 Size: ${size}
 
-Downloading the URL requires an "Authorization: Bearer <KARAKEEP_API_KEY>" header (the same key this server uses).`,
+Download the bytes out-of-band (keeps them out of the model context). It reads KARAKEEP_API_ADDR / KARAKEEP_API_KEY from the environment:
+
+${curl}`,
       },
     ],
   };
@@ -100,7 +110,7 @@ Downloading the URL requires an "Authorization: Bearer <KARAKEEP_API_KEY>" heade
 
 mcpServer.tool(
   "get-asset",
-  `Get a Karakeep asset's URL and metadata (content type, size) by its assetId. Returns a reference, not the bytes, to keep binary data out of the model context — fetch the URL out-of-band if you need the file.`,
+  `Get a Karakeep asset's URL, metadata (content type, size), and a ready-to-run curl command to download it by its assetId. Returns a reference, not the bytes, to keep binary data out of the model context.`,
   getAssetInputSchema,
   getAssetHandler,
 );

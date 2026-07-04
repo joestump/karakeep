@@ -15,8 +15,6 @@ const { mockClient, mockTool } = vi.hoisted(() => ({
 vi.mock("./shared", () => ({
   karakeepClient: mockClient,
   mcpServer: { tool: mockTool },
-  serverAddr: "https://kk.example.com",
-  apiKey: "test-key",
 }));
 
 import { getAssetHandler, uploadAssetHandler } from "./assets";
@@ -39,15 +37,13 @@ afterEach(() => {
 });
 
 describe("upload-asset", () => {
-  it("returns a curl recipe with the file path baked in, without any network call", async () => {
+  it("returns a curl recipe using env vars, without a network call or literal secrets", async () => {
     const result = await uploadAssetHandler({ filePath: "/tmp/photo.png" });
 
     expect(mockClient.POST).not.toHaveBeenCalled();
     const text = textOf(result);
-    expect(text).toContain(
-      "curl -X POST 'https://kk.example.com/api/v1/assets'",
-    );
-    expect(text).toContain("Authorization: Bearer test-key");
+    expect(text).toContain(`curl -X POST "$KARAKEEP_API_ADDR/api/v1/assets"`);
+    expect(text).toContain(`Authorization: Bearer $KARAKEEP_API_KEY`);
     expect(text).toContain("-F 'file=@/tmp/photo.png'");
     expect(text).toContain("assetId");
   });
@@ -83,10 +79,11 @@ describe("get-asset", () => {
     });
     expect(cancel).toHaveBeenCalled();
     const text = textOf(result);
-    expect(text).toContain("URL: https://kk.example.com/api/v1/assets/asset_1");
+    expect(text).toContain("URL: $KARAKEEP_API_ADDR/api/v1/assets/asset_1");
     expect(text).toContain("Content type: application/pdf");
     expect(text).toContain("Size: 482 bytes");
-    expect(text).not.toContain("Bearer test-key");
+    expect(text).toContain(`curl "$KARAKEEP_API_ADDR/api/v1/assets/asset_1"`);
+    expect(text).toContain(`Authorization: Bearer $KARAKEEP_API_KEY`);
   });
 
   it("reports unknown metadata when headers are absent", async () => {
