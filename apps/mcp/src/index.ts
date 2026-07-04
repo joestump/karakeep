@@ -4,6 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { mcpServer } from "./shared";
 
 import "./bookmarks.ts";
+import "./feeds.ts";
 import "./lists.ts";
 import "./tags.ts";
 
