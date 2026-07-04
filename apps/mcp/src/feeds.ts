@@ -1,25 +1,13 @@
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
-import type { KarakeepAPISchemas } from "@karakeep/sdk";
 import {
   zNewFeedSchema,
   zUpdateFeedSchema,
 } from "@karakeep/shared/types/feeds";
 
 import { karakeepClient, mcpServer } from "./shared";
-import { pickDefined, toMcpToolError } from "./utils";
-
-function formatFeed(feed: KarakeepAPISchemas["Feed"]): string {
-  return `Feed ID: ${feed.id}
-Name: ${feed.name}
-URL: ${feed.url}
-Enabled: ${feed.enabled}
-Import tags: ${feed.importTags}
-Last fetch status: ${feed.lastFetchedStatus ?? "never"}
-Last fetched at: ${feed.lastFetchedAt ?? "never"}
-Last successful fetch at: ${feed.lastSuccessfulFetchAt ?? "never"}`;
-}
+import { formatFeed, pickDefined, toMcpToolError } from "./utils";
 
 export async function listFeedsHandler(): Promise<CallToolResult> {
   const res = await karakeepClient.GET("/feeds", { params: {} });
