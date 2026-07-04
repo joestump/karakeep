@@ -1,111 +1,42 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
-import { karakeepClient, mcpServer } from "./shared";
+import { apiKey, karakeepClient, mcpServer, serverAddr } from "./shared";
 import { toMcpToolError } from "./utils";
+
+const assetsUrl = `${serverAddr}/api/v1/assets`;
 
 export const uploadAssetInputSchema = {
   filePath: z
     .string()
     .optional()
     .describe(
-      `Path to a file on the machine running this MCP server. Provide either filePath or data (with fileName), not both.`,
-    ),
-  data: z
-    .string()
-    .optional()
-    .describe(
-      `Base64-encoded file bytes. Must be accompanied by fileName. Provide either data or filePath, not both.`,
-    ),
-  fileName: z
-    .string()
-    .optional()
-    .describe(
-      `File name to record for the asset. Required when uploading via data; ignored when filePath is given (its basename is used).`,
-    ),
-  contentType: z
-    .string()
-    .optional()
-    .describe(
-      `Optional MIME type override (e.g. image/png). The server ultimately determines the stored contentType.`,
+      `Optional path to the local file to upload; baked into the returned curl command. If omitted, a placeholder is used.`,
     ),
 };
 
 export async function uploadAssetHandler({
   filePath,
-  data,
-  fileName,
-  contentType,
 }: {
   filePath?: string;
-  data?: string;
-  fileName?: string;
-  contentType?: string;
 }): Promise<CallToolResult> {
-  const hasPath = typeof filePath === "string" && filePath.length > 0;
-  const hasData = typeof data === "string" && data.length > 0;
-  if (hasPath === hasData) {
-    return toMcpToolError(
-      `upload-asset requires exactly one of filePath or data (base64).`,
-    );
-  }
-
-  let buffer: Buffer;
-  let name: string;
-  if (hasPath) {
-    try {
-      buffer = fs.readFileSync(filePath as string);
-    } catch (e) {
-      return toMcpToolError(
-        `Failed to read file at ${filePath}: ${
-          e instanceof Error ? e.message : String(e)
-        }`,
-      );
-    }
-    name = path.basename(filePath as string);
-  } else {
-    if (!fileName) {
-      return toMcpToolError(
-        `upload-asset requires fileName when uploading base64 data.`,
-      );
-    }
-    buffer = Buffer.from(data as string, "base64");
-    name = fileName;
-  }
-
-  const blob = new Blob(
-    [new Uint8Array(buffer)],
-    contentType ? { type: contentType } : {},
-  );
-  const formData = new FormData();
-  formData.append("file", blob, name);
-
-  const res = await karakeepClient.POST("/assets", {
-    body: formData as unknown as { file: unknown },
-    // Pass the FormData through untouched so fetch sets the multipart
-    // boundary itself; the client's global JSON Content-Type header would
-    // otherwise corrupt the request, so unset it for this call.
-    bodySerializer: (b) => b,
-    headers: { "Content-Type": null },
-  });
-  if (!res.data) {
-    return toMcpToolError(res.error);
-  }
-  const { assetId, contentType: ct, size, fileName: fn } = res.data;
+  const target =
+    filePath && filePath.length > 0 ? filePath : "/path/to/your/file";
+  const curl = `curl -X POST '${assetsUrl}' \\
+  -H 'Authorization: Bearer ${apiKey}' \\
+  -F 'file=@${target}'`;
   return {
     content: [
       {
         type: "text",
-        text: `Uploaded asset
-Asset ID: ${assetId}
-Content type: ${ct}
-Size: ${size} bytes
-File name: ${fn}
+        text: `Binary data can't be streamed through this tool, so upload the file out-of-band with the command below. The server derives the content type from the file itself.
 
-Next step: attach this asset to a bookmark using its Asset ID.`,
+${curl}
+
+The response is JSON of the form:
+  { "assetId": "...", "contentType": "...", "size": 123, "fileName": "..." }
+
+Read the assetId from that response, then attach it to a bookmark with attach-bookmark-asset.`,
       },
     ],
   };
@@ -113,13 +44,13 @@ Next step: attach this asset to a bookmark using its Asset ID.`,
 
 mcpServer.tool(
   "upload-asset",
-  `Upload a binary file as a new asset in Karakeep. Returns the asset's metadata, including its assetId — the required first step before attaching an asset to a bookmark. Provide the file either as a path on the machine running this MCP server (filePath) or as base64-encoded bytes (data) with a fileName.`,
+  `Get a ready-to-run curl command to upload a file to Karakeep as a new asset. The bytes are uploaded out-of-band (not through this tool) to keep binary data out of the model context. Run the command, then read the returned assetId to attach the asset to a bookmark.`,
   uploadAssetInputSchema,
   uploadAssetHandler,
 );
 
 export const getAssetInputSchema = {
-  assetId: z.string().min(1).describe(`The id of the asset to download.`),
+  assetId: z.string().min(1).describe(`The id of the asset.`),
 };
 
 export async function getAssetHandler({
@@ -129,7 +60,7 @@ export async function getAssetHandler({
 }): Promise<CallToolResult> {
   const res = await karakeepClient.GET("/assets/{assetId}", {
     params: { path: { assetId } },
-    parseAs: "arrayBuffer",
+    parseAs: "stream",
   });
   if (!res.response.ok) {
     return toMcpToolError(
@@ -137,33 +68,31 @@ export async function getAssetHandler({
     );
   }
 
-  const arrayBuffer = res.data as unknown as ArrayBuffer;
-  const bytes = new Uint8Array(arrayBuffer);
-  const base64 = Buffer.from(bytes).toString("base64");
-  const mimeType =
-    res.response.headers.get("content-type") ?? "application/octet-stream";
-
-  if (mimeType.startsWith("image/")) {
-    return {
-      content: [{ type: "image", data: base64, mimeType }],
-    };
+  // Read metadata from the response headers only; never pull the bytes into
+  // the model context. Cancel the body stream so it isn't buffered.
+  const stream = res.data as ReadableStream<Uint8Array> | null | undefined;
+  if (stream) {
+    try {
+      await stream.cancel();
+    } catch {
+      // ignore — we only wanted the headers
+    }
   }
+
+  const contentType = res.response.headers.get("content-type") ?? "unknown";
+  const contentLength = res.response.headers.get("content-length");
+  const size = contentLength ? `${contentLength} bytes` : "unknown";
 
   return {
     content: [
       {
         type: "text",
         text: `Asset ${assetId}
-Content type: ${mimeType}
-Size: ${bytes.byteLength} bytes`,
-      },
-      {
-        type: "resource",
-        resource: {
-          uri: `karakeep://assets/${assetId}`,
-          mimeType,
-          blob: base64,
-        },
+URL: ${assetsUrl}/${assetId}
+Content type: ${contentType}
+Size: ${size}
+
+Downloading the URL requires an "Authorization: Bearer <KARAKEEP_API_KEY>" header (the same key this server uses).`,
       },
     ],
   };
@@ -171,7 +100,7 @@ Size: ${bytes.byteLength} bytes`,
 
 mcpServer.tool(
   "get-asset",
-  `Download the binary content of a Karakeep asset by its assetId (e.g. an uploaded image or PDF). Images are returned inline; other assets return a short metadata summary plus the raw bytes as an embedded resource.`,
+  `Get a Karakeep asset's URL and metadata (content type, size) by its assetId. Returns a reference, not the bytes, to keep binary data out of the model context — fetch the URL out-of-band if you need the file.`,
   getAssetInputSchema,
   getAssetHandler,
 );
