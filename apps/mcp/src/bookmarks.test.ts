@@ -22,6 +22,8 @@ vi.mock("./shared", () => ({
 import {
   checkBookmarkUrlHandler,
   deleteBookmarkHandler,
+  getBookmarkHighlightsHandler,
+  getBookmarkListsHandler,
   listBookmarksHandler,
 } from "./bookmarks";
 
@@ -68,6 +70,31 @@ const sampleBookmark = {
   assets: [],
 };
 
+const sampleList = {
+  id: "list_123",
+  name: "Reading",
+  icon: "📚",
+  type: "manual" as const,
+  description: "Saved articles",
+  parentId: null,
+  query: null,
+  public: false,
+  hasCollaborators: false,
+  userRole: "owner" as const,
+};
+
+const sampleHighlight = {
+  id: "highlight_1",
+  bookmarkId: "bookmark_1",
+  userId: "user_1",
+  startOffset: 10,
+  endOffset: 42,
+  color: "yellow" as const,
+  text: "the highlighted text",
+  note: "a note",
+  createdAt: "2026-01-01T00:00:00Z",
+};
+
 beforeEach(() => {
   mockClient.GET.mockReset();
   mockClient.POST.mockReset();
@@ -78,6 +105,118 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+describe("get-bookmark-lists", () => {
+  it("lists the lists containing the bookmark", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { lists: [sampleList] },
+      error: undefined,
+    });
+
+    const result = await getBookmarkListsHandler({ bookmarkId: "bookmark_1" });
+
+    expect(mockClient.GET).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/lists",
+      {
+        params: { path: { bookmarkId: "bookmark_1" } },
+      },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("List ID: list_123");
+    expect(text).toContain("Name: Reading");
+  });
+
+  it("reports when the bookmark is in no lists", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { lists: [] },
+      error: undefined,
+    });
+
+    const result = await getBookmarkListsHandler({ bookmarkId: "bookmark_1" });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("not in any lists");
+  });
+
+  it("returns an MCP error when the bookmark is not found", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "Bookmark not found" },
+    });
+
+    const result = await getBookmarkListsHandler({ bookmarkId: "missing" });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("NOT_FOUND");
+  });
+});
+
+describe("get-bookmark-highlights", () => {
+  it("renders each highlight", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { highlights: [sampleHighlight] },
+      error: undefined,
+    });
+
+    const result = await getBookmarkHighlightsHandler({
+      bookmarkId: "bookmark_1",
+    });
+
+    expect(mockClient.GET).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/highlights",
+      { params: { path: { bookmarkId: "bookmark_1" } } },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("Highlight ID: highlight_1");
+    expect(text).toContain("Color: yellow");
+    expect(text).toContain("the highlighted text");
+  });
+
+  it("renders highlights with null text and note without throwing", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: {
+        highlights: [{ ...sampleHighlight, text: null, note: null }],
+      },
+      error: undefined,
+    });
+
+    const result = await getBookmarkHighlightsHandler({
+      bookmarkId: "bookmark_1",
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("Highlight ID: highlight_1");
+  });
+
+  it("reports when the bookmark has no highlights", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { highlights: [] },
+      error: undefined,
+    });
+
+    const result = await getBookmarkHighlightsHandler({
+      bookmarkId: "bookmark_1",
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("no highlights");
+  });
+
+  it("returns an MCP error when the bookmark is not found", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "Bookmark not found" },
+    });
+
+    const result = await getBookmarkHighlightsHandler({
+      bookmarkId: "missing",
+    });
+
+    expect(result.isError).toBe(true);
+  });
 });
 
 describe("list-bookmarks", () => {

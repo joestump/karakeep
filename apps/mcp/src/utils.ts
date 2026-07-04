@@ -85,3 +85,25 @@ export function formatBookmarkPage(
 
 Next cursor: ${nextCursor ? `'${nextCursor}'` : "no more pages"}`;
 }
+
+export function formatList(list: KarakeepAPISchemas["List"]): string {
+  return `List ID: ${list.id}
+Name: ${list.name}
+Icon: ${list.icon}
+Type: ${list.type}
+Description: ${list.description ?? ""}
+Parent ID: ${list.parentId ?? ""}
+Query: ${list.query ?? ""}
+Public: ${list.public}`;
+}
+
+export function compactHighlight(
+  highlight: KarakeepAPISchemas["Highlight"],
+): string {
+  return `Highlight ID: ${highlight.id}
+Color: ${highlight.color}
+Text: ${highlight.text ?? ""}
+Note: ${highlight.note ?? ""}
+Offsets: ${highlight.startOffset}–${highlight.endOffset}
+Created at: ${highlight.createdAt}`;
+}

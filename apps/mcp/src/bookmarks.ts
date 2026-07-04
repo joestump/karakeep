@@ -4,7 +4,9 @@ import { z } from "zod";
 import { karakeepClient, mcpServer, turndownService } from "./shared";
 import {
   compactBookmark,
+  compactHighlight,
   formatBookmarkPage,
+  formatList,
   pickDefined,
   toMcpToolError,
 } from "./utils";
@@ -446,4 +448,88 @@ mcpServer.tool(
   `Delete a bookmark by id. This is destructive — the bookmark, its highlights, and its assets are removed.`,
   deleteBookmarkInputSchema,
   deleteBookmarkHandler,
+);
+
+export const getBookmarkListsInputSchema = {
+  bookmarkId: z
+    .string()
+    .min(1)
+    .describe(`The id of the bookmark whose lists to retrieve.`),
+};
+
+export async function getBookmarkListsHandler({
+  bookmarkId,
+}: {
+  bookmarkId: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.GET("/bookmarks/{bookmarkId}/lists", {
+    params: { path: { bookmarkId } },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  if (res.data.lists.length === 0) {
+    return {
+      content: [
+        { type: "text", text: `Bookmark ${bookmarkId} is not in any lists.` },
+      ],
+    };
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: res.data.lists.map(formatList).join("\n\n"),
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "get-bookmark-lists",
+  `Reverse lookup: list every list that currently contains a given bookmark. Useful for answering "which lists is this bookmark in?" before adding it to or removing it from a list.`,
+  getBookmarkListsInputSchema,
+  getBookmarkListsHandler,
+);
+
+export const getBookmarkHighlightsInputSchema = {
+  bookmarkId: z
+    .string()
+    .min(1)
+    .describe(`The id of the bookmark whose highlights to retrieve.`),
+};
+
+export async function getBookmarkHighlightsHandler({
+  bookmarkId,
+}: {
+  bookmarkId: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.GET("/bookmarks/{bookmarkId}/highlights", {
+    params: { path: { bookmarkId } },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  if (res.data.highlights.length === 0) {
+    return {
+      content: [
+        { type: "text", text: `Bookmark ${bookmarkId} has no highlights.` },
+      ],
+    };
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: res.data.highlights.map(compactHighlight).join("\n\n"),
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "get-bookmark-highlights",
+  `Retrieve all text highlights within a bookmark. Each highlight has a color, the highlighted text, an optional note, character offsets, and a creation timestamp.`,
+  getBookmarkHighlightsInputSchema,
+  getBookmarkHighlightsHandler,
 );
