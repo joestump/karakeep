@@ -18,6 +18,7 @@ vi.mock("./shared", () => ({
 }));
 
 import {
+  createTagHandler,
   deleteTagHandler,
   getTagBookmarksHandler,
   getTagHandler,
@@ -264,6 +265,36 @@ describe("get-tag-bookmarks", () => {
     });
 
     const result = await getTagBookmarksHandler({ tagId: "missing" });
+
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("create-tag", () => {
+  it("creates a tag and reports its normalized name + id", async () => {
+    mockClient.POST.mockResolvedValueOnce({
+      data: { id: "tag_99", name: "rust" },
+      error: undefined,
+    });
+
+    const result = await createTagHandler({ name: "Rust" });
+
+    expect(mockClient.POST).toHaveBeenCalledWith("/tags", {
+      body: { name: "Rust" },
+    });
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain(`Created tag "rust"`);
+    expect(text).toContain("id: tag_99");
+  });
+
+  it("surfaces API errors", async () => {
+    mockClient.POST.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "BAD_REQUEST", message: "bad" },
+    });
+
+    const result = await createTagHandler({ name: "x" });
 
     expect(result.isError).toBe(true);
   });
