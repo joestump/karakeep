@@ -14,6 +14,11 @@ export async function listFeedsHandler(): Promise<CallToolResult> {
   if (!res.data) {
     return toMcpToolError(res.error);
   }
+  if (res.data.feeds.length === 0) {
+    return {
+      content: [{ type: "text", text: `No RSS feeds are configured.` }],
+    };
+  }
   return {
     content: [
       {
