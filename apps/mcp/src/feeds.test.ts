@@ -73,6 +73,18 @@ describe("list-feeds", () => {
     expect(text).toContain("URL: https://hnrss.org/frontpage");
   });
 
+  it("returns a friendly message when there are no feeds", async () => {
+    mockClient.GET.mockResolvedValueOnce({
+      data: { feeds: [] },
+      error: undefined,
+    });
+
+    const result = await listFeedsHandler();
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("No RSS feeds are configured.");
+  });
+
   it("surfaces API errors", async () => {
     mockClient.GET.mockResolvedValueOnce({
       data: undefined,
