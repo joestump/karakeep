@@ -1,6 +1,9 @@
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
+import type { ZAssetType } from "@karakeep/shared/types/bookmarks";
+import { zAssetTypesSchema } from "@karakeep/shared/types/bookmarks";
+
 import { karakeepClient, mcpServer } from "./shared";
 import { toMcpToolError } from "./utils";
 
@@ -113,4 +116,145 @@ mcpServer.tool(
   `Get a Karakeep asset's URL, metadata (content type, size), and a ready-to-run curl command to download it by its assetId. Returns a reference, not the bytes, to keep binary data out of the model context.`,
   getAssetInputSchema,
   getAssetHandler,
+);
+
+export const attachBookmarkAssetInputSchema = {
+  bookmarkId: z
+    .string()
+    .min(1)
+    .describe(`The id of the bookmark to attach the asset to.`),
+  assetId: z
+    .string()
+    .min(1)
+    .describe(
+      `The id of an already-uploaded asset (from upload-asset / POST /assets).`,
+    ),
+  assetType: zAssetTypesSchema
+    .optional()
+    .default("userUploaded")
+    .describe(`How to classify the asset. Defaults to userUploaded.`),
+};
+
+export async function attachBookmarkAssetHandler({
+  bookmarkId,
+  assetId,
+  assetType,
+}: {
+  bookmarkId: string;
+  assetId: string;
+  assetType?: ZAssetType;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.POST("/bookmarks/{bookmarkId}/assets", {
+    params: { path: { bookmarkId } },
+    body: { id: assetId, assetType: assetType ?? "userUploaded" },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  const { id, assetType: type, fileName } = res.data;
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Attached asset ${id} (type: ${type}${
+          fileName ? `, file: ${fileName}` : ""
+        }) to bookmark ${bookmarkId}.`,
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "attach-bookmark-asset",
+  `Attach a previously uploaded asset (image, PDF, screenshot, etc.) to a bookmark. Upload the file first with upload-asset to get its assetId, then call this. assetType classifies the asset (use userUploaded for arbitrary files).`,
+  attachBookmarkAssetInputSchema,
+  attachBookmarkAssetHandler,
+);
+
+export const replaceBookmarkAssetInputSchema = {
+  bookmarkId: z.string().min(1).describe(`The id of the bookmark.`),
+  assetId: z
+    .string()
+    .min(1)
+    .describe(
+      `The id of the asset currently attached (the one being replaced).`,
+    ),
+  newAssetId: z
+    .string()
+    .min(1)
+    .describe(`The id of the already-uploaded asset to swap in.`),
+};
+
+export async function replaceBookmarkAssetHandler({
+  bookmarkId,
+  assetId,
+  newAssetId,
+}: {
+  bookmarkId: string;
+  assetId: string;
+  newAssetId: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.PUT(
+    "/bookmarks/{bookmarkId}/assets/{assetId}",
+    {
+      params: { path: { bookmarkId, assetId } },
+      body: { assetId: newAssetId },
+    },
+  );
+  if (res.error) {
+    return toMcpToolError(res.error);
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Replaced asset ${assetId} with ${newAssetId} on bookmark ${bookmarkId}.`,
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "replace-bookmark-asset",
+  `Replace an existing asset on a bookmark with a different, already-uploaded asset. Provide the bookmarkId, the assetId currently on the bookmark, and the newAssetId to swap in.`,
+  replaceBookmarkAssetInputSchema,
+  replaceBookmarkAssetHandler,
+);
+
+export const detachBookmarkAssetInputSchema = {
+  bookmarkId: z.string().min(1).describe(`The id of the bookmark.`),
+  assetId: z.string().min(1).describe(`The id of the asset to detach.`),
+};
+
+export async function detachBookmarkAssetHandler({
+  bookmarkId,
+  assetId,
+}: {
+  bookmarkId: string;
+  assetId: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.DELETE(
+    "/bookmarks/{bookmarkId}/assets/{assetId}",
+    {
+      params: { path: { bookmarkId, assetId } },
+    },
+  );
+  if (res.error) {
+    return toMcpToolError(res.error);
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Detached asset ${assetId} from bookmark ${bookmarkId}.`,
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "detach-bookmark-asset",
+  `Detach an asset from a bookmark. This removes the association between the bookmark and the asset; it does not upload or download anything.`,
+  detachBookmarkAssetInputSchema,
+  detachBookmarkAssetHandler,
 );

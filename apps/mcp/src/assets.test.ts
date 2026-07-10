@@ -17,7 +17,13 @@ vi.mock("./shared", () => ({
   mcpServer: { tool: mockTool },
 }));
 
-import { getAssetHandler, uploadAssetHandler } from "./assets";
+import {
+  attachBookmarkAssetHandler,
+  detachBookmarkAssetHandler,
+  getAssetHandler,
+  replaceBookmarkAssetHandler,
+  uploadAssetHandler,
+} from "./assets";
 
 const textOf = (result: CallToolResult): string => {
   const first = result.content[0];
@@ -30,6 +36,8 @@ const textOf = (result: CallToolResult): string => {
 beforeEach(() => {
   mockClient.GET.mockReset();
   mockClient.POST.mockReset();
+  mockClient.PUT.mockReset();
+  mockClient.DELETE.mockReset();
 });
 
 afterEach(() => {
@@ -111,5 +119,140 @@ describe("get-asset", () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("HTTP 404");
+  });
+});
+
+describe("attach-bookmark-asset", () => {
+  it("attaches an uploaded asset with the id in the body", async () => {
+    mockClient.POST.mockResolvedValueOnce({
+      data: { id: "asset_1", assetType: "userUploaded", fileName: "photo.jpg" },
+      error: undefined,
+    });
+
+    const result = await attachBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "asset_1",
+      assetType: "userUploaded",
+    });
+
+    expect(mockClient.POST).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/assets",
+      {
+        params: { path: { bookmarkId: "bm_1" } },
+        body: { id: "asset_1", assetType: "userUploaded" },
+      },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("Attached asset asset_1");
+    expect(text).toContain("photo.jpg");
+  });
+
+  it("defaults assetType to userUploaded", async () => {
+    mockClient.POST.mockResolvedValueOnce({
+      data: { id: "asset_1", assetType: "userUploaded", fileName: null },
+      error: undefined,
+    });
+
+    await attachBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "asset_1",
+    });
+
+    expect(mockClient.POST).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/assets",
+      {
+        params: { path: { bookmarkId: "bm_1" } },
+        body: { id: "asset_1", assetType: "userUploaded" },
+      },
+    );
+  });
+
+  it("surfaces API errors", async () => {
+    mockClient.POST.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "Bookmark not found" },
+    });
+
+    const result = await attachBookmarkAssetHandler({
+      bookmarkId: "missing",
+      assetId: "asset_1",
+    });
+
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("replace-bookmark-asset", () => {
+  it("puts the new asset id in the body and the old one in the path", async () => {
+    mockClient.PUT.mockResolvedValueOnce({ data: undefined, error: undefined });
+
+    const result = await replaceBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "old_1",
+      newAssetId: "new_1",
+    });
+
+    expect(mockClient.PUT).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/assets/{assetId}",
+      {
+        params: { path: { bookmarkId: "bm_1", assetId: "old_1" } },
+        body: { assetId: "new_1" },
+      },
+    );
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    expect(text).toContain("old_1");
+    expect(text).toContain("new_1");
+  });
+
+  it("surfaces API errors (checks res.error, not res.data)", async () => {
+    mockClient.PUT.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "gone" },
+    });
+
+    const result = await replaceBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "old_1",
+      newAssetId: "new_1",
+    });
+
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("detach-bookmark-asset", () => {
+  it("deletes the asset association by path", async () => {
+    mockClient.DELETE.mockResolvedValueOnce({
+      data: undefined,
+      error: undefined,
+    });
+
+    const result = await detachBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "asset_1",
+    });
+
+    expect(mockClient.DELETE).toHaveBeenCalledWith(
+      "/bookmarks/{bookmarkId}/assets/{assetId}",
+      { params: { path: { bookmarkId: "bm_1", assetId: "asset_1" } } },
+    );
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("Detached asset asset_1");
+  });
+
+  it("surfaces API errors", async () => {
+    mockClient.DELETE.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "gone" },
+    });
+
+    const result = await detachBookmarkAssetHandler({
+      bookmarkId: "bm_1",
+      assetId: "asset_1",
+    });
+
+    expect(result.isError).toBe(true);
   });
 });
