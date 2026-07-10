@@ -1,6 +1,9 @@
 import { CallToolResult } from "@modelcontextprotocol/sdk/types";
 import { z } from "zod";
 
+import type { ZAssetType } from "@karakeep/shared/types/bookmarks";
+import { zAssetTypesSchema } from "@karakeep/shared/types/bookmarks";
+
 import { karakeepClient, mcpServer } from "./shared";
 import { toMcpToolError } from "./utils";
 
@@ -115,21 +118,6 @@ mcpServer.tool(
   getAssetHandler,
 );
 
-const ASSET_TYPES = [
-  "linkHtmlContent",
-  "screenshot",
-  "pdf",
-  "assetScreenshot",
-  "bannerImage",
-  "fullPageArchive",
-  "video",
-  "bookmarkAsset",
-  "precrawledArchive",
-  "userUploaded",
-  "avatar",
-  "unknown",
-] as const;
-
 export const attachBookmarkAssetInputSchema = {
   bookmarkId: z
     .string()
@@ -141,8 +129,7 @@ export const attachBookmarkAssetInputSchema = {
     .describe(
       `The id of an already-uploaded asset (from upload-asset / POST /assets).`,
     ),
-  assetType: z
-    .enum(ASSET_TYPES)
+  assetType: zAssetTypesSchema
     .optional()
     .default("userUploaded")
     .describe(`How to classify the asset. Defaults to userUploaded.`),
@@ -155,7 +142,7 @@ export async function attachBookmarkAssetHandler({
 }: {
   bookmarkId: string;
   assetId: string;
-  assetType?: (typeof ASSET_TYPES)[number];
+  assetType?: ZAssetType;
 }): Promise<CallToolResult> {
   const res = await karakeepClient.POST("/bookmarks/{bookmarkId}/assets", {
     params: { path: { bookmarkId } },
