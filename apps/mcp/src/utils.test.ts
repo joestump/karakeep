@@ -8,7 +8,12 @@ vi.mock("./shared", () => ({
   turndownService: mockTurndown,
 }));
 
-import { compactBookmark, compactTag, pickDefined } from "./utils";
+import {
+  compactBookmark,
+  compactTag,
+  formatBookmarkPage,
+  pickDefined,
+} from "./utils";
 
 describe("pickDefined", () => {
   it("strips undefined and preserves null + falsy values", () => {
@@ -150,5 +155,55 @@ describe("compactBookmark", () => {
     });
 
     expect(out).toContain("Assets: asset_2 (screenshot, page.png)");
+  });
+});
+
+describe("formatBookmarkPage", () => {
+  const sampleBookmark = {
+    id: "bookmark_1",
+    createdAt: "2026-01-01T00:00:00Z",
+    modifiedAt: "2026-01-01T00:00:00Z",
+    title: "Rust async book",
+    archived: false,
+    favourited: false,
+    taggingStatus: "success" as const,
+    summarizationStatus: "success" as const,
+    embeddingStatus: "success" as const,
+    note: null,
+    summary: null,
+    userId: "user_1",
+    tags: [],
+    content: {
+      type: "link" as const,
+      url: "https://example.com",
+    },
+    assets: [],
+  };
+
+  it("renders each bookmark and quotes the next cursor when present", () => {
+    const text = formatBookmarkPage(
+      [sampleBookmark, { ...sampleBookmark, id: "bookmark_2" }],
+      "cur_2",
+    );
+
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Bookmark ID: bookmark_2");
+    // Two bookmarks separated by a blank line.
+    expect(text.split("\n\n").length).toBeGreaterThanOrEqual(2);
+    expect(text).toContain("Next cursor: 'cur_2'");
+  });
+
+  it("reports no more pages when the cursor is null", () => {
+    const text = formatBookmarkPage([sampleBookmark], null);
+
+    expect(text).toContain("Bookmark ID: bookmark_1");
+    expect(text).toContain("Next cursor: no more pages");
+  });
+
+  it("handles an empty page", () => {
+    const text = formatBookmarkPage([], null);
+
+    expect(text).not.toContain("Bookmark ID:");
+    expect(text).toContain("Next cursor: no more pages");
   });
 });

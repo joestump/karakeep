@@ -6,9 +6,11 @@ with Karakeep from other tools.
 ## Supported Tools
 
 **Bookmarks**
+- Listing all bookmarks, newest first, with no query required (`list-bookmarks`)
 - Searching bookmarks (`search-bookmarks`)
 - Reading a bookmark (`get-bookmark`, `get-bookmark-content`)
 - Listing the lists that contain a bookmark (`get-bookmark-lists`)
+- Checking whether a URL is already bookmarked, for dedup before saving (`check-bookmark-url`)
 - Creating text and URL bookmarks (`create-bookmark`)
 - Updating a bookmark (`update-bookmark`)
 - Deleting a bookmark (`delete-bookmark`)

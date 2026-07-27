@@ -127,3 +127,15 @@ Source URL: ${bookmark.content.sourceUrl ?? ""}`;
   Tags: ${bookmark.tags.map((t) => t.name).join(", ")}
   Assets: ${assets}`;
 }
+
+// Renders a page of bookmarks plus its pagination cursor, matching the
+// "Next cursor:" convention used by search-bookmarks so every bookmark
+// lister formats identically.
+export function formatBookmarkPage(
+  bookmarks: KarakeepAPISchemas["Bookmark"][],
+  nextCursor: string | null,
+): string {
+  return `${bookmarks.map((bm) => compactBookmark(bm)).join("\n\n")}
+
+Next cursor: ${nextCursor ? `'${nextCursor}'` : "no more pages"}`;
+}

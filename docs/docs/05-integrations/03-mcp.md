@@ -5,8 +5,10 @@ Karakeep comes with a Model Context Protocol server that can be used to interact
 ## Supported Tools
 
 **Bookmarks**
+- Listing all bookmarks, newest first, with no query required (`list-bookmarks`)
 - Searching bookmarks (`search-bookmarks`)
 - Reading a bookmark (`get-bookmark`, `get-bookmark-content`)
+- Checking whether a URL is already bookmarked, for dedup before saving (`check-bookmark-url`)
 - Creating text and URL bookmarks (`create-bookmark`)
 - Updating a bookmark (`update-bookmark`)
 - Deleting a bookmark (`delete-bookmark`)
