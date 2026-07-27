@@ -25,6 +25,7 @@ with Karakeep from other tools.
 **Tags**
 - Listing tags with filters / pagination (`get-tags`)
 - Retrieving a single tag with usage counts (`get-tag`)
+- Creating a tag explicitly by name, without attaching it to a bookmark (`create-tag`)
 - Renaming a tag (`update-tag`)
 - Deleting a tag (`delete-tag`) — bookmarks that had the tag are not deleted
 - Listing the bookmarks attached to a tag (`get-tag-bookmarks`)

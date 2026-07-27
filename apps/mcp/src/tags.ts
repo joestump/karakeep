@@ -160,6 +160,43 @@ mcpServer.tool(
   getTagHandler,
 );
 
+export const createTagInputSchema = {
+  name: z
+    .string()
+    .min(1)
+    .describe(
+      `The name of the tag to create. Will be normalized by the server.`,
+    ),
+};
+
+export async function createTagHandler({
+  name,
+}: {
+  name: string;
+}): Promise<CallToolResult> {
+  const res = await karakeepClient.POST("/tags", {
+    body: { name },
+  });
+  if (!res.data) {
+    return toMcpToolError(res.error);
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Created tag "${res.data.name}" (id: ${res.data.id}).`,
+      },
+    ],
+  };
+}
+
+mcpServer.tool(
+  "create-tag",
+  `Create a new tag by name. Note: attaching a tag to a bookmark by name already auto-creates it — use this only to create a tag explicitly without attaching it to anything (e.g. to set up a taxonomy in advance). The name is normalized by the server.`,
+  createTagInputSchema,
+  createTagHandler,
+);
+
 export const updateTagInputSchema = {
   tagId: z.string().min(1).describe(`The id of the tag to update.`),
   name: z
