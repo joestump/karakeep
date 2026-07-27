@@ -127,3 +127,14 @@ Source URL: ${bookmark.content.sourceUrl ?? ""}`;
   Tags: ${bookmark.tags.map((t) => t.name).join(", ")}
   Assets: ${assets}`;
 }
+
+export function formatFeed(feed: KarakeepAPISchemas["Feed"]): string {
+  return `Feed ID: ${feed.id}
+Name: ${feed.name}
+URL: ${feed.url}
+Enabled: ${feed.enabled}
+Import tags: ${feed.importTags}
+Last fetch status: ${feed.lastFetchedStatus ?? "never"}
+Last fetched at: ${feed.lastFetchedAt ?? "never"}
+Last successful fetch at: ${feed.lastSuccessfulFetchAt ?? "never"}`;
+}

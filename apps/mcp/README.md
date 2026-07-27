@@ -30,6 +30,14 @@ with Karakeep from other tools.
 - Listing the bookmarks attached to a tag (`get-tag-bookmarks`)
 - Attaching and detaching tags on bookmarks (`attach-tag-to-bookmark`, `detach-tag-from-bookmark`)
 
+**Feeds**
+- Listing all configured RSS feeds with their fetch status (`list-feeds`)
+- Retrieving a single feed (`get-feed`)
+- Creating a feed subscription (`create-feed`)
+- Updating a feed (`update-feed`) — name, url, enabled, importTags
+- Deleting a feed (`delete-feed`) — bookmarks already imported from it are not deleted
+- Triggering an immediate fetch of a feed (`fetch-feed`)
+
 **Assets**
 - Getting a temporary signed download URL for an asset (`get-asset`)
 
